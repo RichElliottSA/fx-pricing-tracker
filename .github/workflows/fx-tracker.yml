@@ -1,0 +1,75 @@
+name: Daily FX price check
+
+on:
+  schedule:
+    # GitHub's cron runs in UTC only. 10:00 UK time is 09:00 UTC in summer
+    # (BST) and 10:00 UTC in winter (GMT), so both are scheduled and the
+    # "gate" step below keeps only the one that is 10:00 or later in the UK.
+    - cron: "0 9 * * 1-5"
+    - cron: "0 10 * * 1-5"
+  workflow_dispatch: # adds a "Run workflow" button on the Actions tab
+
+permissions:
+  contents: write # needed to commit fx_prices.csv back to the repository
+
+concurrency:
+  group: fx-tracker
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Decide whether to run
+        id: gate
+        run: |
+          uk_hour=$(TZ=Europe/London date +%-H)
+          today=$(date -u +%F)
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "Manual run"; echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ "$uk_hour" -lt 10 ]; then
+            echo "It is ${uk_hour}:xx in the UK, before 10:00: skipping"; echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ -f fx_prices.csv ] && grep -q "^${today}," fx_prices.csv; then
+            echo "Prices for ${today} already recorded: skipping"; echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v6
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        if: steps.gate.outputs.run == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Fetch prices
+        id: track
+        if: steps.gate.outputs.run == 'true'
+        # If one provider fails the script exits 1 but still writes the other
+        # rows; save them anyway and fail the job at the end so GitHub emails you.
+        run: python fx_tracker.py || echo "failed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Commit updated CSV
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fx_prices.csv
+          if git diff --cached --quiet; then
+            echo "No changes to commit"; exit 0
+          fi
+          git commit -m "Update FX prices for $(date -u +%F)"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
+      - name: Report provider errors
+        if: steps.track.outputs.failed == 'true'
+        run: |
+          echo "::error::One or more providers failed. See the 'Fetch prices' step and the status/notes columns in fx_prices.csv."
+          exit 1

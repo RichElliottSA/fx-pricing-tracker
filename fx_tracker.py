@@ -5,6 +5,9 @@ For each provider, works out what you get in ZAR when you pay GBP 1,000 in
 total (fee included), and appends the results to a CSV file, one row per
 provider per day. Re-running on the same day replaces that day's rows.
 
+Each row also records the ECB mid-market reference rate (via Frankfurter, a
+free public API) and whether the run happened at a weekend, UK time.
+
 Usage:
     python fx_tracker.py [--amount 1000] [--csv fx_prices.csv]
 """
@@ -18,11 +21,13 @@ import sys
 import time
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import requests
 
 SOURCE, TARGET = "GBP", "ZAR"
 TIMEOUT = 20
+UK = ZoneInfo("Europe/London")
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124 Safari/537.36",
@@ -31,7 +36,8 @@ HEADERS = {
 }
 
 CSV_FIELDS = [
-    "date", "timestamp_utc", "provider", "exchange_rate", "fee_gbp",
+    "date", "timestamp_utc", "is_weekend", "provider", "exchange_rate",
+    "mid_market_rate", "mid_market_date", "fee_gbp",
     "send_amount_gbp", "total_paid_gbp", "amount_received_zar",
     "effective_rate", "status", "source", "notes",
 ]
@@ -165,16 +171,39 @@ def quote_revolut(total: float) -> Quote:
 PROVIDERS = [quote_wise, quote_remitly, quote_revolut]
 
 
+# ---------------------------------------------------------------- mid-market
+MID_URL = "https://api.frankfurter.dev/v1/latest"
+
+
+def fetch_mid_market() -> tuple[float | None, str | None, str | None]:
+    """ECB reference rate via Frankfurter (free, no key). The ECB publishes
+    once per working day at about 16:00 CET, so a morning or weekend run gets
+    the previous working day's rate: mid_market_date records which day.
+    Returns (rate, date, error)."""
+    try:
+        data = _get(MID_URL, {"base": SOURCE, "symbols": TARGET})
+        return float(data["rates"][TARGET]), data["date"], None
+    except Exception as e:
+        return None, None, f"{type(e).__name__}: {e}"
+
+
 # ---------------------------------------------------------------- CSV / output
-def to_row(q: Quote, now: datetime) -> dict:
+def is_weekend(now: datetime) -> str:
+    return "yes" if now.astimezone(UK).weekday() >= 5 else "no"
+
+
+def to_row(q: Quote, now: datetime, mid: float | None, mid_date: str | None) -> dict:
     eff = (round(q.amount_received_zar / q.total_paid_gbp, 4)
            if q.amount_received_zar and q.total_paid_gbp else None)
     d = asdict(q)
     return {
         "date": now.date().isoformat(),
         "timestamp_utc": now.isoformat(timespec="seconds"),
+        "is_weekend": is_weekend(now),
         "provider": q.provider,
         "exchange_rate": d["exchange_rate"],
+        "mid_market_rate": mid,
+        "mid_market_date": mid_date,
         "fee_gbp": d["fee_gbp"],
         "send_amount_gbp": d["send_amount_gbp"],
         "total_paid_gbp": d["total_paid_gbp"],
@@ -193,9 +222,12 @@ def write_csv(path: str, rows: list[dict]) -> None:
     if os.path.exists(path):
         with open(path, newline="", encoding="utf-8") as f:
             existing = [r for r in csv.DictReader(f) if r.get("date") != today]
+    for r in existing:  # backfill the weekend flag on rows from older versions
+        if not r.get("is_weekend") and r.get("timestamp_utc"):
+            r["is_weekend"] = is_weekend(datetime.fromisoformat(r["timestamp_utc"]))
     tmp = path + ".tmp"
     with open(tmp, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=CSV_FIELDS)
+        w = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction="ignore")
         w.writeheader()
         w.writerows(existing + rows)
     os.replace(tmp, path)
@@ -205,7 +237,10 @@ def print_table(rows: list[dict]) -> None:
     def fmt(v, spec):
         return format(v, spec) if isinstance(v, (int, float)) else "-"
     print(f"\nGBP -> ZAR, paying GBP {rows[0]['total_paid_gbp'] or '-'} total  "
-          f"({rows[0]['timestamp_utc']})\n")
+          f"({rows[0]['timestamp_utc']}, weekend: {rows[0]['is_weekend']})")
+    mid, mid_date = rows[0]["mid_market_rate"], rows[0]["mid_market_date"]
+    mid_text = f"{mid:.4f} as of {mid_date}" if mid else "unavailable"
+    print(f"Mid-market (ECB via Frankfurter): {mid_text}\n")
     print(f"{'Provider':<9} {'Rate':>9} {'Fee £':>7} {'Sent £':>9} "
           f"{'Received R':>12} {'Eff. rate':>9}")
     print("-" * 60)
@@ -234,6 +269,9 @@ def main() -> int:
     args = ap.parse_args()
 
     now = datetime.now(timezone.utc)
+    mid, mid_date, mid_err = fetch_mid_market()
+    if mid_err:
+        print(f"Warning: mid-market rate unavailable ({mid_err})", file=sys.stderr)
     quotes = []
     for fn in PROVIDERS:
         try:
@@ -242,7 +280,7 @@ def main() -> int:
             name = fn.__name__.removeprefix("quote_").capitalize()
             quotes.append(Quote(name, "", status="error",
                                 notes=[f"{type(e).__name__}: {e}"]))
-    rows = [to_row(q, now) for q in quotes]
+    rows = [to_row(q, now, mid, mid_date) for q in quotes]
     write_csv(args.csv, rows)
     print_table(rows)
     print(f"\nSaved {len(rows)} rows to {args.csv}")

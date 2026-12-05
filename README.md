@@ -22,6 +22,23 @@ Because some providers take the fee out and others add it on top, the tool adjus
 
 These are unofficial website endpoints, so they can change without notice.
 
+### Mid-market rate
+
+`mid_market_rate` is the European Central Bank reference rate, from [Frankfurter](https://frankfurter.dev) (free, no key, `api.frankfurter.dev`). The ECB publishes once per working day at about 16:00 CET, so a 10:00 UK run gets the **previous working day's** rate, and a Monday run gets Friday's. `mid_market_date` records which day the rate is from. It's a reference point, not a live rate.
+
+### Weekend flag
+
+`is_weekend` is `yes` when the run happened on a Saturday or Sunday, UK time. Some providers (e.g. Revolut) charge extra out of hours, so weekend rows aren't directly comparable with weekday ones. The scheduled job only runs on weekdays, so `yes` rows come from manual runs.
+
+## Automatic daily run (GitHub Actions)
+
+`.github/workflows/fx-tracker.yml` runs the tracker **every weekday at 10:00 UK time** and commits the updated `fx_prices.csv` back to the branch it ran on.
+
+- GitHub's schedules use UTC only, so the workflow is scheduled for both 09:00 and 10:00 UTC. A gate step keeps whichever is 10:00 or later in the UK and skips the other, so it follows BST/GMT automatically.
+- GitHub often starts scheduled jobs a few minutes late, sometimes longer at busy times.
+- To run it straight away: **Actions** tab → *Daily FX price check* → **Run workflow**.
+- If a provider fails, the other rows are still saved and the run is marked failed, so GitHub emails you.
+
 ## CSV columns
 
-`date, timestamp_utc, provider, exchange_rate, fee_gbp, send_amount_gbp, total_paid_gbp, amount_received_zar, effective_rate, status, source, notes`
+`date, timestamp_utc, is_weekend, provider, exchange_rate, mid_market_rate, mid_market_date, fee_gbp, send_amount_gbp, total_paid_gbp, amount_received_zar, effective_rate, status, source, notes`
