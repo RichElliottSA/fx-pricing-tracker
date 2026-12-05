@@ -1,0 +1,4 @@
+date,timestamp_utc,provider,exchange_rate,fee_gbp,send_amount_gbp,total_paid_gbp,amount_received_zar,effective_rate,status,source,notes
+2026-12-05,2026-12-05T16:22:53+00:00,Wise,22.6162,7.11,992.89,1000.0,22455.4,22.4554,ok,https://api.wise.com/v3/comparisons/,quote collected 2026-12-05T16:22:53Z
+2026-12-05,2026-12-05T16:22:53+00:00,Remitly,22.39,1.49,998.51,1000.0,22356.64,22.3566,ok,https://api.remitly.io/v3/calculator/estimate,"OPEN_BANKING -> BANK_DEPOSIT, standard pricing; new-customer promo ignored: rate 23.07 on first GBP 500.00, fee discount GBP 1.49; promo would give 22730.00 ZAR for GBP 1000.00 sent"
+2026-12-05,2026-12-05T16:22:53+00:00,Revolut,22.464915,9.9,990.1,1000.0,22242.51,22.2425,ok,https://www.revolut.com/api/exchange/quote,Standard plan; includes 1% out-of-hours/weekend FX fee
