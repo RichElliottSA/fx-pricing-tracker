@@ -42,3 +42,18 @@ These are unofficial website endpoints, so they can change without notice.
 ## CSV columns
 
 `date, timestamp_utc, is_weekend, provider, exchange_rate, mid_market_rate, mid_market_date, fee_gbp, send_amount_gbp, total_paid_gbp, amount_received_zar, effective_rate, status, source, notes`
+
+## Website (GitHub Pages)
+
+`site/` is a static page (plain HTML, CSS and JavaScript, no build step and no libraries). It reads `fx_prices.csv` and shows:
+
+- the latest results as a ranked table, with the best provider highlighted
+- a line chart of rand received per provider over time (30 days / 90 days / all), plus the same data as a table
+
+`.github/workflows/pages.yml` copies `site/` and `fx_prices.csv` into a folder and publishes it. It runs after every daily price check, whenever `site/` changes, and on demand from the Actions tab.
+
+To preview locally, run this from the repository root and open http://localhost:8000/site/:
+
+```bash
+python3 -m http.server 8000
+```

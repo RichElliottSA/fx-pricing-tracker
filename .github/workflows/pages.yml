@@ -1,0 +1,50 @@
+name: Publish website
+
+# Publishes site/ plus the latest fx_prices.csv to GitHub Pages.
+# It runs after every daily price check (so the site shows the new CSV), when
+# the site files change, and from the "Run workflow" button on the Actions tab.
+on:
+  workflow_run:
+    workflows: ["Daily FX price check"]
+    types: [completed]
+  push:
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Only publish from the default branch (the one GitHub Pages is allowed to deploy).
+    if: github.ref_name == github.event.repository.default_branch || github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }} # latest commit, including today's CSV
+
+      - name: Assemble site (copy files, no build)
+        run: |
+          mkdir _site
+          cp site/* _site/
+          cp fx_prices.csv _site/
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

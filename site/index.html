@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GBP → ZAR transfer tracker</title>
+  <meta name="description" content="Daily comparison of what £1,000 buys in South African rand with Wise, Remitly and Revolut.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="viz-root">
+    <header class="page-head">
+      <h1>Sending £1,000 to South Africa</h1>
+      <p class="sub">What you receive in rand with Wise, Remitly and Revolut, fees included. Checked every weekday at 10:00 UK time.</p>
+    </header>
+
+    <p id="status" class="status" role="status">Loading prices…</p>
+
+    <section id="today" class="card" hidden aria-labelledby="today-title">
+      <div class="card-head">
+        <h2 id="today-title">Latest prices</h2>
+        <p id="today-meta" class="meta"></p>
+      </div>
+      <p id="headline" class="headline"></p>
+      <table class="rank">
+        <thead>
+          <tr><th scope="col" class="num-col">#</th><th scope="col">Provider</th><th scope="col" class="amt">You receive</th></tr>
+        </thead>
+        <tbody id="rank-body"></tbody>
+      </table>
+      <p id="mid" class="meta foot"></p>
+    </section>
+
+    <section id="history" class="card" hidden aria-labelledby="history-title">
+      <div class="card-head">
+        <h2 id="history-title">Amount received over time</h2>
+        <div class="range" role="group" aria-label="Time range">
+          <button type="button" data-days="30">30 days</button>
+          <button type="button" data-days="90">90 days</button>
+          <button type="button" data-days="0" aria-pressed="true">All</button>
+        </div>
+      </div>
+      <p class="meta">Rand received for £1,000 paid in total, per provider.</p>
+      <ul id="legend" class="legend"></ul>
+      <div id="chart" class="chart"></div>
+      <p id="chart-note" class="meta" hidden></p>
+      <details class="data-table">
+        <summary>Show the data as a table</summary>
+        <div class="table-scroll"><table id="history-table"></table></div>
+      </details>
+    </section>
+
+    <footer class="page-foot">
+      <p>Data: each provider's public price calculator. Mid-market rate: ECB reference rate via <a href="https://frankfurter.dev">Frankfurter</a>. <a id="csv-link" href="fx_prices.csv">Download the CSV</a>.</p>
+      <p>Prices are indicative and can change by the time you send. Remitly's new-customer offer is not included.</p>
+    </footer>
+    <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
